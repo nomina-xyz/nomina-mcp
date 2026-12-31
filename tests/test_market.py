@@ -476,6 +476,25 @@ def bls_payload(series: dict[str, list[float]]) -> dict:
 
 
 @pytest.mark.anyio
+async def test_explicit_macro_windows_do_not_pull_in_earlier_releases():
+    month = datetime.now(UTC).date().replace(day=1)
+    start = month - timedelta(days=1)
+    payload = bls_payload({"CUSR0000SA0": [334.9, 334.1], "LNS14000000": [4.3, 4.2]})
+    async with provider(bls=payload) as client:
+        data = MarketData(client)
+        report = await data.research("CPI", start=start, end=month)
+        comparison = await data.compare(["CPI", "UNRATE"], start=start, end=month)
+        with pytest.raises(MarketDataError, match="no observations"):
+            await data.research("CPI", start=start - timedelta(days=1), end=start)
+        relative = await data.research("CPI", "1mo")
+
+    assert [point["date"] for point in report["history"]] == [month.isoformat()]
+    assert report["period_performance"]["change"] is None
+    assert comparison["comparison"]["common_observation_count"] == 1
+    assert [point["value"] for point in relative["history"]] == [334.1, 334.9]
+
+
+@pytest.mark.anyio
 async def test_bls_symbols_and_windows_share_one_request_and_keep_their_own_values():
     requests = []
     payload = bls_payload({"CUSR0000SA0": [334.9, 334.1, 333.0], "LNS14000000": [4.3, 4.2, 4.1]})
