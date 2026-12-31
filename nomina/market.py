@@ -143,7 +143,14 @@ class MarketData:
         )
 
     async def _series(
-        self, instrument: Instrument, feed: Feed | None, start: date, end: date, label: str
+        self,
+        instrument: Instrument,
+        feed: Feed | None,
+        start: date,
+        end: date,
+        label: str,
+        *,
+        exact_window: bool,
     ) -> Series:
         weekly = (end - start).days > _WEEKLY_AFTER_DAYS
         notes: list[str] = []
@@ -164,8 +171,8 @@ class MarketData:
             latest_value = points[-1].value if points else None
             latest_at = points[-1].observed_at if points else None
         else:
-            # Monthly releases lag by weeks; always include the two most recent months.
-            macro_start = min(start, end - timedelta(days=75))
+            # Allow for release lag on short presets, but respect explicit date bounds.
+            macro_start = start if exact_window else min(start, end - timedelta(days=75))
             points = await self.bls.series(instrument.symbol, macro_start, end)
             if macro_start < start:
                 notes.append(
@@ -205,7 +212,9 @@ class MarketData:
         else:
             start, end = _period_window(period or "3mo")
             label = period or "3mo"
-        return await self._series(instrument, feed, start, end, label)
+        return await self._series(
+            instrument, feed, start, end, label, exact_window=window is not None
+        )
 
     # -- tools ---------------------------------------------------------------------------
 
